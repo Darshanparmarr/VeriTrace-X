@@ -28,6 +28,17 @@ export function formatCompact(value) {
   return new Intl.NumberFormat('en-US', { notation: 'compact' }).format(Number(value))
 }
 
+/** Compact currency: 1234567 -> $1.2M. */
+export function formatCurrencyCompact(value, currency = 'USD') {
+  if (value == null || Number.isNaN(Number(value))) return '—'
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency,
+    notation: 'compact',
+    maximumFractionDigits: 1,
+  }).format(Number(value))
+}
+
 /** Human-readable relative or absolute date. */
 export function formatDate(value, opts = {}) {
   if (!value) return '—'

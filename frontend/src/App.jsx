@@ -4,6 +4,7 @@ import { AppLayout } from '@/layouts/AppLayout'
 import { Spinner } from '@/components/ui/states'
 import { AuthProvider } from '@/features/auth/AuthContext'
 import { ProtectedRoute } from '@/features/auth/ProtectedRoute'
+import { ToastProvider } from '@/components/ui/toast'
 
 // Lazy-load pages for faster initial load.
 const Landing = lazy(() => import('@/pages/Landing'))
@@ -33,6 +34,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
+        <ToastProvider>
         <Suspense fallback={<PageFallback />}>
           <Routes>
             {/* Public marketing site + auth */}
@@ -63,6 +65,7 @@ export default function App() {
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>
+        </ToastProvider>
       </AuthProvider>
     </BrowserRouter>
   )

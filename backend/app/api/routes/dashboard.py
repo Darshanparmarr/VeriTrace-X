@@ -42,6 +42,13 @@ def summary(
     ]
     high_risk = int(band_counts.get(RiskBand.critical, 0)) + int(band_counts.get(RiskBand.high, 0))
 
+    # Money exposed: total order value of flagged (high+critical) transactions.
+    value_at_risk = db.scalar(
+        select(func.coalesce(func.sum(Transaction.order_value), 0.0)).where(
+            Transaction.risk_band.in_([RiskBand.high, RiskBand.critical])
+        )
+    ) or 0.0
+
     requires_review = db.scalar(
         select(func.count()).select_from(Transaction).where(
             Transaction.review_status.in_([ReviewStatus.new, ReviewStatus.under_review])
@@ -75,6 +82,7 @@ def summary(
         requires_review=int(requires_review),
         high_risk=int(high_risk),
         reviewed=int(reviewed),
+        value_at_risk=float(value_at_risk),
         risk_distribution=distribution,
         score_histogram=histogram,
         recent_transactions=[TransactionOut.model_validate(t) for t in recent_tx],

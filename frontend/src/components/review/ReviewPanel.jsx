@@ -4,6 +4,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Textarea, Label } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
+import { useToast } from '@/components/ui/toast'
 import { api, ApiError } from '@/services/api'
 import { formatDate } from '@/lib/utils'
 
@@ -24,6 +25,7 @@ const STATUS_LABEL = {
 
 /** Human review controls wired to the backend. History is preserved server-side. */
 export function ReviewPanel({ transactionId, onStatusChange }) {
+  const { toast } = useToast()
   const [caseData, setCaseData] = useState(null)
   const [notes, setNotes] = useState('')
   const [pending, setPending] = useState(null)
@@ -63,6 +65,7 @@ export function ReviewPanel({ transactionId, onStatusChange }) {
       setNotes('')
       setPending(null)
       onStatusChange?.(updated.status)
+      toast(`Decision recorded: ${decision.label}.`)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not record decision.')
     } finally {

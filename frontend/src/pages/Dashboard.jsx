@@ -88,6 +88,26 @@ function DashboardContent({ data, navigate }) {
 
   return (
     <>
+      {/* Value at risk — the number a business cares about most. */}
+      <button
+        onClick={() => navigate('/transactions?flagged=1')}
+        className="mb-4 flex w-full items-center justify-between gap-4 rounded-card border border-amber-soft/50 bg-gradient-to-r from-amber-surface to-amber-surface/40 p-5 text-left transition-shadow hover:shadow-elevated"
+      >
+        <div className="flex items-center gap-4">
+          <div className="flex size-12 items-center justify-center rounded-xl bg-amber text-white">
+            <ShieldAlert className="size-6" />
+          </div>
+          <div>
+            <p className="text-sm font-medium text-amber-brown">Value at risk</p>
+            <p className="text-3xl font-bold text-foreground">{formatCurrency(data.value_at_risk)}</p>
+          </div>
+        </div>
+        <div className="text-right text-sm text-amber-brown/80">
+          <p className="font-semibold text-foreground">{formatCompact(data.high_risk)} flagged orders</p>
+          <p>Order value in High + Critical bands →</p>
+        </div>
+      </button>
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard index={0} label="Transactions analyzed" value={formatCompact(data.analyzed)}
           icon={BarChart3} tone="amber" onClick={() => navigate('/transactions')} />

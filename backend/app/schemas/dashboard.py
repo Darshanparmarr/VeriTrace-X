@@ -38,6 +38,7 @@ class DashboardSummary(BaseModel):
     requires_review: int
     high_risk: int
     reviewed: int
+    value_at_risk: float          # total order value of flagged (high+critical) transactions
     risk_distribution: list[RiskBandCount]
     score_histogram: list[ScoreBucket]
     recent_transactions: list[TransactionOut]

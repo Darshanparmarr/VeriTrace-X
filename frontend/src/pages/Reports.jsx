@@ -1,27 +1,30 @@
 import { useState } from 'react'
-import { FileBarChart, Download, Printer, ShieldAlert, CheckCircle2, FlaskConical } from 'lucide-react'
+import { FileBarChart, Download, Printer, ShieldAlert, CheckCircle2, FlaskConical, Building2, MapPin, Package } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { EmptyState, ErrorState, Spinner } from '@/components/ui/states'
 import { Skeleton } from '@/components/ui/skeleton'
-import { formatCompact, formatPercent } from '@/lib/utils'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
+import { useToast } from '@/components/ui/toast'
+import { formatCompact, formatCurrency, formatCurrencyCompact, formatPercent } from '@/lib/utils'
 import { api, ApiError } from '@/services/api'
 import { useApi } from '@/hooks/useApi'
 
 export default function Reports() {
   const { data, loading, error, reload } = useApi(() => api.reportSummary(), [])
+  const { data: insights } = useApi(() => api.reportInsights(), [])
+  const { toast } = useToast()
   const [downloading, setDownloading] = useState(null)
-  const [dlError, setDlError] = useState('')
 
   async function download(kind, filename) {
     setDownloading(kind)
-    setDlError('')
     try {
       await api.downloadReport(kind, filename)
+      toast('Export downloaded.')
     } catch (e) {
-      setDlError(e instanceof ApiError ? e.message : 'Download failed')
+      toast(e instanceof ApiError ? e.message : 'Download failed', { tone: 'error' })
     } finally {
       setDownloading(null)
     }
@@ -66,6 +69,8 @@ export default function Reports() {
               value={data.average_risk_score == null ? '—' : formatPercent(data.average_risk_score, 0)}
               icon={FileBarChart} />
           </div>
+
+          {insights && <RiskInsights insights={insights} />}
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <Card>
@@ -136,12 +141,82 @@ export default function Reports() {
                 onClick={() => download('reviews', 'veritrace_reviews.csv')} className="gap-2">
                 {downloading === 'reviews' ? <Spinner /> : <Download className="size-4" />} Review outcomes CSV
               </Button>
-              {dlError && <p className="w-full text-sm text-critical">{dlError}</p>}
             </CardContent>
           </Card>
         </div>
       )}
     </div>
+  )
+}
+
+const TOP_TABS = [
+  { key: 'top_suppliers', label: 'Suppliers', icon: Building2 },
+  { key: 'top_regions', label: 'Regions', icon: MapPin },
+  { key: 'top_products', label: 'Products', icon: Package },
+]
+
+function RiskInsights({ insights }) {
+  const maxByTab = (key) => Math.max(1, ...(insights[key] || []).map((r) => r.flagged))
+
+  return (
+    <Card className="border-amber-soft/50">
+      <CardHeader className="flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <CardTitle>Where the risk is concentrated</CardTitle>
+          <CardDescription>Flagged orders grouped by supplier, region, and product</CardDescription>
+        </div>
+        <div className="rounded-xl bg-amber-surface px-4 py-2 text-right">
+          <p className="text-xs font-medium text-amber-brown">Value at risk</p>
+          <p className="text-2xl font-bold text-foreground">{formatCurrency(insights.value_at_risk)}</p>
+          <p className="text-xs text-amber-brown/80">
+            {formatPercent(insights.value_at_risk_pct, 0)} of {formatCurrencyCompact(insights.total_value)} total
+          </p>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <Tabs defaultValue="top_suppliers">
+          <TabsList>
+            {TOP_TABS.map((t) => (
+              <TabsTrigger key={t.key} value={t.key}>
+                <t.icon className="mr-1.5 size-3.5" /> {t.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {TOP_TABS.map((t) => {
+            const rows = insights[t.key] || []
+            const max = maxByTab(t.key)
+            return (
+              <TabsContent key={t.key} value={t.key}>
+                {rows.length === 0 ? (
+                  <p className="py-6 text-center text-sm text-muted-foreground">
+                    No flagged {t.label.toLowerCase()} yet.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {rows.map((r, i) => (
+                      <div key={i}>
+                        <div className="flex items-center justify-between gap-3 text-sm">
+                          <span className="min-w-0 flex-1 truncate font-medium text-foreground">
+                            {r.name || '—'}
+                          </span>
+                          <span className="shrink-0 text-muted-foreground">
+                            {r.flagged.toLocaleString()} flagged · {formatCurrency(r.value)}
+                          </span>
+                        </div>
+                        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-border">
+                          <div className="h-full rounded-full bg-amber-deep"
+                            style={{ width: `${(r.flagged / max) * 100}%` }} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </TabsContent>
+            )
+          })}
+        </Tabs>
+      </CardContent>
+    </Card>
   )
 }
 

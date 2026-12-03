@@ -32,6 +32,7 @@ def list_transactions(
     analysis_id: int | None = None,
     risk: RiskBand | None = None,
     review_status: ReviewStatus | None = None,
+    flagged: bool = False,
     q: str | None = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=200),
@@ -42,6 +43,8 @@ def list_transactions(
     conditions = []
     if analysis_id is not None:
         conditions.append(Transaction.analysis_id == analysis_id)
+    if flagged:
+        conditions.append(Transaction.risk_band.in_([RiskBand.high, RiskBand.critical]))
     if risk is not None:
         conditions.append(Transaction.risk_band == risk)
     if review_status is not None:

@@ -49,6 +49,56 @@ def test_reviews_csv(client, auth_headers):
     assert r.status_code == 200
 
 
+def _seed_many(client):
+    db = next(client.app.dependency_overrides[get_db]())
+    rows = [
+        ("Acme", "US", 1000.0, 0.95, RiskBand.critical),
+        ("Acme", "US", 500.0, 0.8, RiskBand.high),
+        ("Globex", "EU", 200.0, 0.1, RiskBand.low),
+    ]
+    for i, (sup, loc, val, score, band) in enumerate(rows):
+        db.add(
+            Transaction(
+                order_id=f"VX-M{i}", supplier=sup, product="Widget", location=loc,
+                order_value=val, risk_score=score, risk_band=band,
+                review_status=ReviewStatus.new, features={},
+            )
+        )
+    db.commit()
+
+
+def test_insights_value_at_risk_and_top(client, auth_headers):
+    _seed_many(client)
+    r = client.get("/api/v1/reports/insights", headers=auth_headers)
+    assert r.status_code == 200
+    b = r.json()
+    # Value at risk = sum of flagged (high+critical) order values = 1000 + 500.
+    assert b["value_at_risk"] == 1500.0
+    assert b["flagged_count"] == 2
+    assert b["top_suppliers"][0]["name"] == "Acme"
+    assert b["top_suppliers"][0]["flagged"] == 2
+
+
+def test_dashboard_value_at_risk(client, auth_headers):
+    _seed_many(client)
+    r = client.get("/api/v1/dashboard/summary", headers=auth_headers)
+    assert r.json()["value_at_risk"] == 1500.0
+
+
+def test_flagged_only_filter(client, auth_headers):
+    _seed_many(client)
+    r = client.get("/api/v1/transactions?flagged=true", headers=auth_headers)
+    assert r.json()["total"] == 2  # only high + critical
+
+
+def test_filtered_csv_export(client, auth_headers):
+    _seed_many(client)
+    r = client.get("/api/v1/reports/transactions.csv?risk=critical", headers=auth_headers)
+    assert r.status_code == 200
+    # Only the single critical row (plus header).
+    assert len([ln for ln in r.text.splitlines() if ln.strip()]) == 2
+
+
 # ── Settings / thresholds ──
 def test_get_and_update_thresholds(client, auth_headers):
     r = client.get("/api/v1/settings/thresholds", headers=auth_headers)

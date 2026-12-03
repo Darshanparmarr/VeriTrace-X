@@ -11,6 +11,58 @@ from app.models.transaction import RiskBand, ReviewStatus, Transaction
 from app.models.user import User
 
 
+_FLAGGED = (RiskBand.high, RiskBand.critical)
+
+
+def insights(db: Session) -> dict:
+    """Business insights: money at risk + where the risk is concentrated."""
+    total = db.scalar(select(func.count()).select_from(Transaction)) or 0
+
+    total_value = db.scalar(select(func.coalesce(func.sum(Transaction.order_value), 0.0))) or 0.0
+    flagged_q = select(func.count(), func.coalesce(func.sum(Transaction.order_value), 0.0)).where(
+        Transaction.risk_band.in_(_FLAGGED)
+    )
+    flagged_count, value_at_risk = db.execute(flagged_q).one()
+    avg_flagged = db.scalar(
+        select(func.avg(Transaction.risk_score)).where(Transaction.risk_band.in_(_FLAGGED))
+    )
+
+    def top_by(column, label):
+        rows = db.execute(
+            select(
+                column,
+                func.count(),
+                func.coalesce(func.sum(Transaction.order_value), 0.0),
+                func.avg(Transaction.risk_score),
+            )
+            .where(Transaction.risk_band.in_(_FLAGGED), column.isnot(None))
+            .group_by(column)
+            .order_by(func.count().desc())
+            .limit(5)
+        ).all()
+        return [
+            {
+                "name": name,
+                "flagged": int(cnt),
+                "value": float(val or 0),
+                "avg_score": float(avg or 0),
+            }
+            for name, cnt, val, avg in rows
+        ]
+
+    return {
+        "total_transactions": int(total),
+        "total_value": float(total_value),
+        "value_at_risk": float(value_at_risk or 0),
+        "flagged_count": int(flagged_count or 0),
+        "value_at_risk_pct": float((value_at_risk or 0) / total_value) if total_value else 0.0,
+        "avg_flagged_score": float(avg_flagged) if avg_flagged is not None else None,
+        "top_suppliers": top_by(Transaction.supplier, "supplier"),
+        "top_regions": top_by(Transaction.location, "region"),
+        "top_products": top_by(Transaction.product, "product"),
+    }
+
+
 def summary(db: Session) -> dict:
     total = db.scalar(select(func.count()).select_from(Transaction)) or 0
 
@@ -55,12 +107,31 @@ _TX_FIELDS = [
 ]
 
 
-def transactions_csv(db: Session, risk: RiskBand | None = None, analysis_id: int | None = None) -> str:
+def transactions_csv(
+    db: Session,
+    risk: RiskBand | None = None,
+    analysis_id: int | None = None,
+    review_status: ReviewStatus | None = None,
+    q: str | None = None,
+) -> str:
+    from sqlalchemy import or_
+
     stmt = select(Transaction)
     if risk is not None:
         stmt = stmt.where(Transaction.risk_band == risk)
     if analysis_id is not None:
         stmt = stmt.where(Transaction.analysis_id == analysis_id)
+    if review_status is not None:
+        stmt = stmt.where(Transaction.review_status == review_status)
+    if q:
+        like = f"%{q.strip()}%"
+        stmt = stmt.where(
+            or_(
+                Transaction.order_id.ilike(like),
+                Transaction.supplier.ilike(like),
+                Transaction.product.ilike(like),
+            )
+        )
     stmt = stmt.order_by(Transaction.risk_score.desc().nullslast())
 
     rows = []

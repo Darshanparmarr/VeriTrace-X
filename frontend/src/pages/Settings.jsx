@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2 } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
 import { Input, Label } from '@/components/ui/input'
@@ -8,6 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Spinner } from '@/components/ui/states'
 import { useAuth } from '@/features/auth/AuthContext'
+import { useToast } from '@/components/ui/toast'
 import { api, ApiError } from '@/services/api'
 import { useApi } from '@/hooks/useApi'
 
@@ -57,9 +57,9 @@ function ProfileTab() {
 
 function ThresholdsTab() {
   const { data, loading } = useApi(() => api.getThresholds(), [])
+  const { toast } = useToast()
   const [values, setValues] = useState(null)
   const [saving, setSaving] = useState(false)
-  const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
 
   useEffect(() => {
@@ -67,7 +67,7 @@ function ThresholdsTab() {
   }, [data])
 
   async function save() {
-    setSaving(true); setMsg(''); setErr('')
+    setSaving(true); setErr('')
     try {
       const saved = await api.updateThresholds({
         low: Number(values.low),
@@ -75,7 +75,7 @@ function ThresholdsTab() {
         high: Number(values.high),
       })
       setValues(saved)
-      setMsg('Thresholds saved. New analyses will use these bands.')
+      toast('Thresholds saved. New analyses will use these bands.')
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : 'Could not save thresholds.')
     } finally {
@@ -105,7 +105,6 @@ function ThresholdsTab() {
           </div>
         ))}
         {err && <p className="text-sm text-critical">{err}</p>}
-        {msg && <p className="flex items-center gap-1.5 text-sm text-success"><CheckCircle2 className="size-4" /> {msg}</p>}
         <Button className="w-fit gap-2" onClick={save} disabled={saving}>
           {saving && <Spinner />} Save thresholds
         </Button>

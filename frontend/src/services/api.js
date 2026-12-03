@@ -117,7 +117,14 @@ export const api = {
 
   // Reports
   reportSummary: () => request('/reports/summary'),
+  reportInsights: () => request('/reports/insights'),
   downloadReport: (kind, filename) => downloadFile(`/reports/${kind}.csv`, filename),
+  downloadTransactionsCsv: (params = {}, filename = 'transactions.csv') => {
+    const qs = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v != null && v !== '' && v !== false),
+    ).toString()
+    return downloadFile(`/reports/transactions.csv${qs ? `?${qs}` : ''}`, filename)
+  },
 
   // Settings
   getThresholds: () => request('/settings/thresholds'),

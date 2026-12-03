@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Search, SlidersHorizontal, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Search, SlidersHorizontal, ChevronLeft, ChevronRight, Download, Flag } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card } from '@/components/ui/card'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
@@ -9,8 +9,9 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { EmptyState, ErrorState, Spinner } from '@/components/ui/states'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useToast } from '@/components/ui/toast'
 import { formatCurrency } from '@/lib/utils'
-import { api } from '@/services/api'
+import { api, ApiError } from '@/services/api'
 import { useApi } from '@/hooks/useApi'
 
 const REVIEW_LABELS = {
@@ -25,16 +26,19 @@ const PAGE_SIZE = 25
 
 export default function Transactions() {
   const navigate = useNavigate()
+  const { toast } = useToast()
   const [params, setParams] = useSearchParams()
   const [queryInput, setQueryInput] = useState(params.get('q') || '')
   const [page, setPage] = useState(1)
+  const [exporting, setExporting] = useState(false)
 
   const risk = params.get('risk') || 'all'
   const analysisId = params.get('analysis') || undefined
   const q = params.get('q') || ''
+  const flagged = params.get('flagged') === '1'
 
   // Reset to page 1 when filters change.
-  useEffect(() => setPage(1), [risk, q, analysisId])
+  useEffect(() => setPage(1), [risk, q, analysisId, flagged])
 
   const { data, loading, error, reload } = useApi(
     () =>
@@ -44,9 +48,39 @@ export default function Transactions() {
         risk: risk === 'all' ? undefined : risk,
         q: q || undefined,
         analysis_id: analysisId,
+        flagged: flagged || undefined,
       }),
-    [page, risk, q, analysisId],
+    [page, risk, q, analysisId, flagged],
   )
+
+  async function exportView() {
+    setExporting(true)
+    try {
+      await api.downloadTransactionsCsv(
+        {
+          risk: risk === 'all' ? undefined : risk,
+          q: q || undefined,
+          analysis_id: analysisId,
+        },
+        'veritrace_transactions.csv',
+      )
+      toast('Export downloaded.')
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : 'Export failed.', { tone: 'error' })
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  function toggleFlagged() {
+    const next = new URLSearchParams(params)
+    if (flagged) next.delete('flagged')
+    else {
+      next.set('flagged', '1')
+      next.delete('risk')
+    }
+    setParams(next)
+  }
 
   function setParam(key, value) {
     const next = new URLSearchParams(params)
@@ -68,7 +102,22 @@ export default function Transactions() {
       <PageHeader
         title="Transactions"
         description="Search, filter, and investigate scored supply-chain transactions."
-        actions={analysisId && <Badge variant="amber">Analysis #{analysisId}</Badge>}
+        actions={
+          <div className="flex items-center gap-2">
+            {analysisId && <Badge variant="amber">Analysis #{analysisId}</Badge>}
+            <Button
+              variant={flagged ? 'primary' : 'outline'}
+              size="sm"
+              className="gap-1.5"
+              onClick={toggleFlagged}
+            >
+              <Flag className="size-4" /> Flagged only
+            </Button>
+            <Button variant="outline" size="sm" className="gap-1.5" disabled={exporting} onClick={exportView}>
+              {exporting ? <Spinner /> : <Download className="size-4" />} Export
+            </Button>
+          </div>
+        }
       />
 
       <Card className="mb-4 p-3">
