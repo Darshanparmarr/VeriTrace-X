@@ -82,6 +82,45 @@ export default function Transactions() {
     setParams(next)
   }
 
+  // ── Bulk selection ──
+  const [selected, setSelected] = useState(() => new Set())
+  const rows = data?.items ?? []
+  const allOnPageSelected = rows.length > 0 && rows.every((t) => selected.has(t.id))
+
+  function toggleOne(id) {
+    setSelected((s) => {
+      const next = new Set(s)
+      next.has(id) ? next.delete(id) : next.add(id)
+      return next
+    })
+  }
+  function toggleAllOnPage() {
+    setSelected((s) => {
+      const next = new Set(s)
+      if (allOnPageSelected) rows.forEach((t) => next.delete(t.id))
+      else rows.forEach((t) => next.add(t.id))
+      return next
+    })
+  }
+  function clearSelection() {
+    setSelected(new Set())
+  }
+
+  async function applyBulk(decision, reason) {
+    try {
+      const res = await api.bulkReview({
+        transaction_ids: [...selected],
+        decision,
+        reason: reason || undefined,
+      })
+      toast(`Updated ${res.updated} transaction${res.updated === 1 ? '' : 's'}.`)
+      clearSelection()
+      reload()
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : 'Bulk update failed.', { tone: 'error' })
+    }
+  }
+
   function setParam(key, value) {
     const next = new URLSearchParams(params)
     if (!value || value === 'all') next.delete(key)
@@ -95,7 +134,6 @@ export default function Transactions() {
   }
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1
-  const rows = data?.items ?? []
 
   return (
     <div>
@@ -161,6 +199,15 @@ export default function Transactions() {
             <Table>
               <TableHeader>
                 <TableRow>
+                  <TableHead className="w-10">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all on page"
+                      checked={allOnPageSelected}
+                      onChange={toggleAllOnPage}
+                      className="size-4 cursor-pointer accent-amber-600"
+                    />
+                  </TableHead>
                   <TableHead>Order</TableHead>
                   <TableHead>Supplier</TableHead>
                   <TableHead className="hidden md:table-cell">Product</TableHead>
@@ -174,7 +221,7 @@ export default function Transactions() {
                 {loading
                   ? Array.from({ length: 8 }).map((_, i) => (
                       <TableRow key={i}>
-                        {Array.from({ length: 7 }).map((__, j) => (
+                        {Array.from({ length: 8 }).map((__, j) => (
                           <TableCell key={j}><Skeleton className="h-4" /></TableCell>
                         ))}
                       </TableRow>
@@ -182,7 +229,21 @@ export default function Transactions() {
                   : rows.map((t) => {
                       const review = REVIEW_LABELS[t.review_status] ?? REVIEW_LABELS.new
                       return (
-                        <TableRow key={t.id} className="cursor-pointer" onClick={() => navigate(`/transactions/${t.id}`)}>
+                        <TableRow
+                          key={t.id}
+                          data-state={selected.has(t.id) ? 'selected' : undefined}
+                          className="cursor-pointer"
+                          onClick={() => navigate(`/transactions/${t.id}`)}
+                        >
+                          <TableCell onClick={(e) => e.stopPropagation()}>
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${t.order_id}`}
+                              checked={selected.has(t.id)}
+                              onChange={() => toggleOne(t.id)}
+                              className="size-4 cursor-pointer accent-amber-600"
+                            />
+                          </TableCell>
                           <TableCell className="font-semibold text-foreground">{t.order_id}</TableCell>
                           <TableCell>{t.supplier || '—'}</TableCell>
                           <TableCell className="hidden md:table-cell text-muted-foreground">{t.product || '—'}</TableCell>
@@ -224,6 +285,71 @@ export default function Transactions() {
           </div>
         </div>
       )}
+
+      {selected.size > 0 && (
+        <BulkBar count={selected.size} onApply={applyBulk} onClear={clearSelection} />
+      )}
+    </div>
+  )
+}
+
+const BULK_DECISIONS = [
+  { key: 'legitimate', label: 'Legitimate', variant: 'success', needsReason: false },
+  { key: 'escalated', label: 'Escalate', variant: 'warning', needsReason: true },
+  { key: 'confirmed_fraud', label: 'Confirm fraud', variant: 'danger', needsReason: true },
+]
+
+function BulkBar({ count, onApply, onClear }) {
+  const [pending, setPending] = useState(null)
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function run(decision, r) {
+    setBusy(true)
+    await onApply(decision.key, r)
+    setBusy(false)
+    setPending(null)
+    setReason('')
+  }
+
+  function choose(d) {
+    if (d.needsReason) setPending(d)
+    else run(d, '')
+  }
+
+  return (
+    <div className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
+      <div className="flex w-full max-w-3xl flex-col gap-2 rounded-2xl border border-border bg-card p-3 shadow-elevated sm:flex-row sm:items-center">
+        <span className="px-1 text-sm font-semibold text-foreground">{count} selected</span>
+        {!pending ? (
+          <div className="flex flex-1 flex-wrap items-center gap-2">
+            {BULK_DECISIONS.map((d) => (
+              <Button key={d.key} size="sm" variant={d.variant} disabled={busy} onClick={() => choose(d)}>
+                {d.label}
+              </Button>
+            ))}
+            <Button size="sm" variant="ghost" className="ml-auto" onClick={onClear}>
+              Clear
+            </Button>
+          </div>
+        ) : (
+          <div className="flex flex-1 flex-wrap items-center gap-2">
+            <input
+              autoFocus
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder={`Reason to ${pending.label.toLowerCase()} ${count} order(s)…`}
+              className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-card px-3 text-sm focus-visible:border-amber focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            <Button size="sm" variant={pending.variant} disabled={busy || !reason.trim()} onClick={() => run(pending, reason)}>
+              {busy ? <Spinner /> : `Confirm ${pending.label}`}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => { setPending(null); setReason('') }}>
+              Cancel
+            </Button>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

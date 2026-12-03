@@ -20,6 +20,7 @@ import { Spinner, ErrorState } from '@/components/ui/states'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
 import { api, ApiError } from '@/services/api'
 import { Progress } from '@/components/ui/progress'
+import { ColumnMapper } from '@/components/analyze/ColumnMapper'
 import { cn, formatCompact } from '@/lib/utils'
 
 const STEPS = ['Upload', 'Validate', 'Analyze', 'Results']
@@ -238,6 +239,16 @@ export default function AnalyzeData() {
 
           {result && <ValidationResult result={result} />}
 
+          {result &&
+            (result.validation.required_missing.length > 0 ||
+              Object.keys(result.validation.suggested_mapping || {}).length > 0) && (
+              <ColumnMapper
+                datasetId={result.dataset.id}
+                validation={result.validation}
+                onApplied={setResult}
+              />
+            )}
+
           {result?.validation?.is_valid && (
             <AnalyzeStep
               analyzing={analyzing}
@@ -351,30 +362,6 @@ function ValidationResult({ result }) {
               <Badge key={m} variant="critical">
                 {m}
               </Badge>
-            ))}
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Suggested mapping */}
-      {Object.keys(v.suggested_mapping).length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Info className="size-4 text-amber-deep" /> Suggested column mapping
-            </CardTitle>
-            <CardDescription>
-              These source columns look close to a known field. Confirm mappings before analysis
-              (mapping UI arrives with the analysis run in Phase 3).
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-1.5 text-sm">
-            {Object.entries(v.suggested_mapping).map(([src, canon]) => (
-              <div key={src} className="flex items-center gap-2">
-                <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs">{src}</span>
-                <span className="text-muted-foreground">→</span>
-                <span className="font-medium text-amber-brown">{canon}</span>
-              </div>
             ))}
           </CardContent>
         </Card>

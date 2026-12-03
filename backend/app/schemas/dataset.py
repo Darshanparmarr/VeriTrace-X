@@ -53,3 +53,14 @@ class UploadResponse(BaseModel):
     dataset: DatasetOut
     validation: ValidationReport
     preview: list[dict]     # first N rows for the UI preview
+
+
+class CanonicalField(BaseModel):
+    key: str
+    label: str
+    required: bool
+    note: str = ""
+
+
+class MappingUpdate(BaseModel):
+    mapping: dict[str, str]   # source_column -> canonical_key

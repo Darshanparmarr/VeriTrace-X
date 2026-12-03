@@ -83,6 +83,33 @@
   }
 }
 
+/* ── Print: produce a clean executive summary (Save as PDF) ── */
+.print-only {
+  display: none;
+}
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  body {
+    background: #fff;
+  }
+  main {
+    overflow: visible !important;
+  }
+  .print-avoid-break {
+    break-inside: avoid;
+  }
+  /* Ensure chart/stat colors print */
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
 /* Decorative amber grid used on marketing surfaces */
 .bg-amber-grid {
   background-image:

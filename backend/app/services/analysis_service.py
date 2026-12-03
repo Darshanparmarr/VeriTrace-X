@@ -111,6 +111,10 @@ def run_analysis(db: Session, dataset: Dataset, user: User | None) -> AnalysisJo
         # (re-parsing a 100 MB file in full would be wasteful — we cap anyway).
         total_rows = dataset.row_count or _count_rows(data)
         work, _ = read_tabular(data, dataset.original_filename, nrows=MAX_ROWS)
+        # Apply the user-confirmed column mapping (renamed columns -> canonical).
+        from app.services.dataset_validation import apply_mapping
+
+        work = apply_mapping(work, dataset.column_mapping)
         work = work.reset_index(drop=True)
 
         from veritrace_ml.features import build_features

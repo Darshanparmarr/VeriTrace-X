@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { FileBarChart, Download, Printer, ShieldAlert, CheckCircle2, FlaskConical, Building2, MapPin, Package } from 'lucide-react'
+import { FileBarChart, Download, FileDown, ShieldAlert, CheckCircle2, FlaskConical, Building2, MapPin, Package } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
+import { Logo } from '@/components/Logo'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -36,11 +37,25 @@ export default function Reports() {
         title="Reports"
         description="Summaries and exports generated from real stored results."
         actions={
-          <Button variant="outline" onClick={() => window.print()} className="gap-2">
-            <Printer className="size-4" /> Print
+          <Button variant="outline" onClick={() => window.print()} className="gap-2 no-print">
+            <FileDown className="size-4" /> Download PDF
           </Button>
         }
       />
+
+      {/* Executive header — only shows when printing / saving as PDF. */}
+      <div className="print-only mb-6 border-b border-border pb-4">
+        <div className="flex items-center justify-between">
+          <Logo className="h-10" />
+          <p className="text-sm text-muted-foreground">
+            Generated {new Date().toLocaleDateString()}
+          </p>
+        </div>
+        <h2 className="mt-3 text-2xl font-bold text-foreground">Fraud-Risk Executive Summary</h2>
+        <p className="text-sm text-muted-foreground">
+          Explainable-AI supply-chain fraud detection · VeriTrace-X
+        </p>
+      </div>
 
       {loading && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -127,7 +142,7 @@ export default function Reports() {
           </Card>
 
           {/* Exports */}
-          <Card>
+          <Card className="no-print">
             <CardHeader>
               <CardTitle>Export</CardTitle>
               <CardDescription>CSV downloads are protected against spreadsheet formula injection.</CardDescription>

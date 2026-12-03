@@ -14,7 +14,13 @@ from app.models.user import Role, User
 from app.schemas.analysis import ExplanationOut, TraceResponse, TransactionDetail, TransactionOut
 from app.schemas.audit import AuditEventOut
 from app.schemas.common import Page
-from app.schemas.review import ReviewCaseOut, ReviewDecisionCreate, ReviewDecisionOut
+from app.schemas.review import (
+    BulkReviewRequest,
+    BulkReviewResult,
+    ReviewCaseOut,
+    ReviewDecisionCreate,
+    ReviewDecisionOut,
+)
 from app.services import review_service
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
@@ -167,6 +173,26 @@ def _case_out(db: Session, transaction_id: int, case) -> ReviewCaseOut:
         status=case.status if case else ReviewStatus.new,
         decisions=[ReviewDecisionOut(**d) for d in history],
     )
+
+
+@router.post("/reviews/bulk", response_model=BulkReviewResult)
+def bulk_review(
+    body: BulkReviewRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(Role.analyst, Role.reviewer, Role.admin)),
+) -> BulkReviewResult:
+    """Record the same decision for many transactions at once (reason rules still apply)."""
+    updated = 0
+    skipped: list[int] = []
+    for tid in body.transaction_ids:
+        tx = db.get(Transaction, tid)
+        if tx is None:
+            skipped.append(tid)
+            continue
+        # record_decision enforces reason-required for escalate/confirm (raises 422).
+        review_service.record_decision(db, tx, user, body.decision, body.reason, body.evidence_ref)
+        updated += 1
+    return BulkReviewResult(updated=updated, skipped=skipped)
 
 
 @router.get("/{transaction_id}/reviews", response_model=ReviewCaseOut)

@@ -114,6 +114,18 @@ def _count_rows(data: bytes) -> int:
     return max(lines - 1, 0)
 
 
+def apply_mapping(df: pd.DataFrame, mapping: dict | None) -> pd.DataFrame:
+    """Rename source columns to their canonical keys per a user-confirmed mapping.
+
+    `mapping` is {source_column: canonical_key}. Canonical keys are aliases of
+    themselves, so the renamed columns resolve during validation and feature building.
+    """
+    if not mapping:
+        return df
+    rename = {src: canon for src, canon in mapping.items() if src in df.columns and canon}
+    return df.rename(columns=rename) if rename else df
+
+
 def _finalize(df: pd.DataFrame) -> pd.DataFrame:
     # Drop fully-empty trailing columns/rows pandas sometimes adds; strip header spaces.
     df = df.dropna(axis=1, how="all")

@@ -35,6 +35,8 @@ class Dataset(TimestampMixin, Base):
     )
     # Full validation report (missing values, duplicates, type issues, mapping hints).
     validation_report: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # User-confirmed source->canonical column mapping (applied during analysis).
+    column_mapping: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     uploaded_by_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True

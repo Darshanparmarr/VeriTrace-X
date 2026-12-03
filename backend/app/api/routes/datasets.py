@@ -10,9 +10,16 @@ from app.core.database import get_db
 from app.core.deps import get_current_user, require_roles
 from app.core.ratelimit import rate_limit
 from app.models.user import Role, User
-from app.schemas.dataset import DatasetDetail, UploadResponse, ValidationReport
+from app.schemas.dataset import (
+    CanonicalField,
+    DatasetDetail,
+    MappingUpdate,
+    UploadResponse,
+    ValidationReport,
+)
 from app.services import dataset_service, sample_data
 from app.services.dataset_validation import DataParseError
+from app.services.schema import canonical_fields
 
 router = APIRouter(prefix="/datasets", tags=["datasets"])
 
@@ -54,6 +61,29 @@ async def upload_dataset(
     except DataParseError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
 
+    return UploadResponse(dataset=dataset, validation=report, preview=preview)
+
+
+@router.get("/schema", response_model=list[CanonicalField])
+def dataset_schema(user: User = Depends(get_current_user)) -> list[CanonicalField]:
+    """Canonical fields the analyzer understands (for the column-mapping UI)."""
+    return [CanonicalField(**f) for f in canonical_fields()]
+
+
+@router.put("/{dataset_id}/mapping", response_model=UploadResponse)
+def update_mapping(
+    dataset_id: int,
+    body: MappingUpdate,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(Role.analyst, Role.admin)),
+) -> UploadResponse:
+    dataset = dataset_service.get_dataset(db, dataset_id)
+    if dataset is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Dataset not found.")
+    try:
+        dataset, report, preview = dataset_service.revalidate_with_mapping(db, dataset, body.mapping)
+    except DataParseError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
     return UploadResponse(dataset=dataset, validation=report, preview=preview)
 
 

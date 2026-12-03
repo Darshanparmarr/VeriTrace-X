@@ -53,6 +53,11 @@ CANONICAL_COLUMNS: list[CanonicalColumn] = [
         ("shipping mode", "ship mode", "delivery status"),
     ),
     CanonicalColumn(
+        "payment_type", "Payment type", "string", False,
+        ("type", "payment type", "transaction type"),
+        note="Payment method (e.g. TRANSFER). Strongly associated with suspected fraud.",
+    ),
+    CanonicalColumn(
         "quantity", "Quantity", "numeric", False,
         ("order item quantity", "quantity", "qty"),
     ),
@@ -82,6 +87,14 @@ CANONICAL_COLUMNS: list[CanonicalColumn] = [
 
 CANONICAL_BY_KEY: dict[str, CanonicalColumn] = {c.key: c for c in CANONICAL_COLUMNS}
 REQUIRED_KEYS: list[str] = [c.key for c in CANONICAL_COLUMNS if c.required]
+
+
+def canonical_fields() -> list[dict]:
+    """Serializable list of canonical fields for the column-mapping UI."""
+    return [
+        {"key": c.key, "label": c.label, "required": c.required, "note": c.note}
+        for c in CANONICAL_COLUMNS
+    ]
 
 # The dataset value in `order_status` that marks a suspected-fraud order.
 SUSPECTED_FRAUD_VALUE = "SUSPECTED_FRAUD"

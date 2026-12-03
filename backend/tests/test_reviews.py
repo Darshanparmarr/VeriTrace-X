@@ -68,3 +68,29 @@ def test_consequential_decision_requires_reason(client, auth_headers):
 def test_review_requires_auth(client):
     r = client.post("/api/v1/transactions/1/reviews", json={"decision": "legitimate"})
     assert r.status_code == 401
+
+
+def test_bulk_review(client, auth_headers):
+    ids = [_seed_transaction(client) for _ in range(3)]
+    r = client.post(
+        "/api/v1/transactions/reviews/bulk",
+        headers=auth_headers,
+        json={"transaction_ids": ids + [99999], "decision": "legitimate"},
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["updated"] == 3
+    assert body["skipped"] == [99999]
+    # each transaction now reflects the decision
+    det = client.get(f"/api/v1/transactions/{ids[0]}", headers=auth_headers)
+    assert det.json()["review_status"] == "legitimate"
+
+
+def test_bulk_review_consequential_needs_reason(client, auth_headers):
+    ids = [_seed_transaction(client)]
+    r = client.post(
+        "/api/v1/transactions/reviews/bulk",
+        headers=auth_headers,
+        json={"transaction_ids": ids, "decision": "confirmed_fraud"},
+    )
+    assert r.status_code == 422

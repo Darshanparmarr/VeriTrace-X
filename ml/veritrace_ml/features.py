@@ -9,6 +9,7 @@ the backend inference service can agree on the exact feature contract.
 """
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 SUSPECTED_FRAUD_VALUE = "SUSPECTED_FRAUD"
@@ -69,15 +70,25 @@ def build_features(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series | None]:
     resolved = _resolve(df.columns)
     X = pd.DataFrame(index=df.index)
 
+    # Use numpy NaN (not pandas NA) for missing values — scikit-learn's imputers
+    # cannot consume NAType, which occurs when a column is absent (e.g. a minimal
+    # user-mapped file). float64 for numeric, object+np.nan for categorical.
     for canon in NUMERIC_BASE:
         src = resolved.get(canon)
-        X[canon] = pd.to_numeric(df[src], errors="coerce") if src else pd.NA
+        if src:
+            X[canon] = pd.to_numeric(df[src], errors="coerce").astype("float64")
+        else:
+            X[canon] = np.full(len(df), np.nan, dtype="float64")
     # Engineered: shipping delay (actual minus scheduled)
     X["shipping_delay"] = X["days_shipping_real"] - X["days_shipping_scheduled"]
 
     for canon in CATEGORICAL:
         src = resolved.get(canon)
-        X[canon] = df[src].astype("string") if src else pd.Series(pd.NA, index=df.index, dtype="string")
+        if src:
+            col = df[src].astype("object")
+            X[canon] = col.where(df[src].notna(), np.nan)
+        else:
+            X[canon] = np.full(len(df), np.nan, dtype="object")
 
     X = X[FEATURE_COLUMNS]
 

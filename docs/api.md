@@ -13,6 +13,8 @@ Status legend: ✅ implemented (Phase 2) · ⏳ planned.
 | ✅ | GET | `/auth/me` | Current user profile |
 | ✅ | POST | `/datasets/upload` | Upload CSV/Excel — size-limited, validated, preview |
 | ✅ | GET | `/datasets/{dataset_id}` | Dataset metadata + validation report |
+| ✅ | GET | `/datasets/schema` | Canonical fields for the column-mapping UI |
+| ✅ | PUT | `/datasets/{id}/mapping` | Apply a source→canonical column mapping and re-validate |
 | ✅ | GET | `/datasets/sample/template` | Download a fill-in CSV template |
 | ✅ | GET | `/datasets/sample/example` | Download a synthetic example dataset |
 | ✅ | GET | `/dashboard/summary` | KPI + status overview (real counts; `is_demo` when empty) |
@@ -24,6 +26,8 @@ Status legend: ✅ implemented (Phase 2) · ⏳ planned.
 | ✅ | GET | `/transactions/{id}/explanation` | SHAP local explanation (lazy, from stored features) |
 | ✅ | GET | `/transactions/{id}/reviews` | Review case + preserved decision history |
 | ✅ | POST | `/transactions/{id}/reviews` | Record a decision (reason required to escalate/confirm) |
+| ✅ | POST | `/transactions/reviews/bulk` | Record one decision for many transactions at once |
+| ✅ | GET | `/reports/insights` | Value-at-risk + top flagged suppliers/regions/products |
 | ✅ | GET | `/transactions/{id}/trace` | Order journey + related orders + audit events |
 | ✅ | GET | `/audit-events` | List tamper-evident audit events |
 | ✅ | GET | `/audit-events/{event_id}` | Audit event detail (hashes) |

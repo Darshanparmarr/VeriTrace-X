@@ -68,3 +68,28 @@ def test_sample_downloads(client):
         r = client.get(path)
         assert r.status_code == 200
         assert "Order Id" in r.text
+
+
+def test_dataset_schema_endpoint(client, auth_headers):
+    r = client.get("/api/v1/datasets/schema", headers=auth_headers)
+    assert r.status_code == 200
+    keys = {f["key"] for f in r.json()}
+    assert {"order_id", "order_value", "payment_type"} <= keys
+
+
+def test_column_mapping_fixes_invalid_file(client, auth_headers):
+    # Odd column names -> required order_id & order_value missing.
+    csv = b"OID,Revenue\nA,10\nB,20\n"
+    up = _upload(client, auth_headers, csv)
+    v = up.json()["validation"]
+    assert v["is_valid"] is False
+    ds_id = up.json()["dataset"]["id"]
+
+    # Map them to canonical keys -> now valid.
+    r = client.put(
+        f"/api/v1/datasets/{ds_id}/mapping",
+        headers=auth_headers,
+        json={"mapping": {"OID": "order_id", "Revenue": "order_value"}},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["validation"]["is_valid"] is True

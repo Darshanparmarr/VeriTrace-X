@@ -76,6 +76,8 @@ export const api = {
   // Uses XHR so we can report real upload progress for large files.
   uploadDataset: (file, onProgress) => uploadWithProgress('/datasets/upload', file, onProgress),
   getDataset: (id) => request(`/datasets/${id}`),
+  datasetSchema: () => request('/datasets/schema'),
+  updateMapping: (id, mapping) => request(`/datasets/${id}/mapping`, { method: 'PUT', body: { mapping } }),
   sampleTemplateUrl: `${API_PREFIX}/datasets/sample/template`,
   sampleExampleUrl: `${API_PREFIX}/datasets/sample/example`,
 
@@ -99,6 +101,7 @@ export const api = {
   getReviews: (id) => request(`/transactions/${id}/reviews`),
   createReview: (id, payload) =>
     request(`/transactions/${id}/reviews`, { method: 'POST', body: payload }),
+  bulkReview: (payload) => request('/transactions/reviews/bulk', { method: 'POST', body: payload }),
 
   // Model card
   modelCard: () => request('/model'),

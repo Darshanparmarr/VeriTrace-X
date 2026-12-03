@@ -54,3 +54,23 @@ def store_and_validate(
 
 def get_dataset(db: Session, dataset_id: int) -> Dataset | None:
     return db.get(Dataset, dataset_id)
+
+
+def revalidate_with_mapping(
+    db: Session, dataset: Dataset, mapping: dict
+) -> tuple[Dataset, "object", list[dict]]:
+    """Apply a user column mapping, re-validate, and persist the result."""
+    from pathlib import Path
+
+    data = Path(dataset.storage_path).read_bytes()
+    df, parse_warnings = dv.read_tabular(data, dataset.original_filename)
+    df = dv.apply_mapping(df, mapping)
+    report = dv.build_report(df, extra_warnings=parse_warnings)
+    preview = dv.preview_records(df)
+
+    dataset.column_mapping = mapping
+    dataset.status = DatasetStatus.validated if report.is_valid else DatasetStatus.invalid
+    dataset.validation_report = report.model_dump()
+    db.commit()
+    db.refresh(dataset)
+    return dataset, report, preview

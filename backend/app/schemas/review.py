@@ -29,3 +29,15 @@ class ReviewCaseOut(BaseModel):
     transaction_id: int
     status: ReviewStatus
     decisions: list[ReviewDecisionOut]
+
+
+class BulkReviewRequest(BaseModel):
+    transaction_ids: list[int]
+    decision: ReviewStatus
+    reason: str | None = None
+    evidence_ref: str | None = None
+
+
+class BulkReviewResult(BaseModel):
+    updated: int
+    skipped: list[int]
