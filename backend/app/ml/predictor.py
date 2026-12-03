@@ -97,6 +97,13 @@ class Predictor:
         from veritrace_ml.features import build_features
 
         X, _ = build_features(df)
+        return self.score_features(X)
+
+    def score_features(self, X: pd.DataFrame) -> list[float]:
+        """Score an already-built feature frame (avoids re-deriving features)."""
+        self._ensure_loaded()
+        if self._pipeline is None:
+            raise ModelUnavailable()
         proba = self._pipeline.predict_proba(X)[:, 1]
         return [float(p) for p in proba]
 

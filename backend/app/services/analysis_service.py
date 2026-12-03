@@ -7,16 +7,17 @@ from pathlib import Path
 import pandas as pd
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.ml.predictor import ModelUnavailable, predictor
 from app.models.analysis import AnalysisJob, AnalysisStatus
 from app.models.dataset import Dataset, DatasetStatus
 from app.models.transaction import RiskBand, ReviewStatus, Transaction
 from app.models.user import User
-from app.services.dataset_validation import read_tabular
+from app.services.dataset_validation import _count_rows, read_tabular
 from app.services.schema import exact_alias_match
 
-# Cap rows persisted per analysis (keeps the demo DB and UI responsive).
-MAX_ROWS = 5000
+# Max rows persisted per analysis (configurable; keeps the DB and UI responsive).
+MAX_ROWS = settings.analysis_max_rows
 
 
 def band_for_score(score: float, thresholds: dict) -> RiskBand:
@@ -54,6 +55,17 @@ def _val(row, col):
     if v is None or (isinstance(v, float) and math.isnan(v)):
         return None
     return v
+
+
+def _py(v):
+    """Convert a scalar to a JSON/DB-safe Python value (None for any missing)."""
+    if v is None or v is pd.NA:
+        return None
+    if isinstance(v, float) and math.isnan(v):
+        return None
+    if isinstance(v, (int, float, str, bool)):
+        return v
+    return str(v)
 
 
 def _num(v):
@@ -95,42 +107,65 @@ def run_analysis(db: Session, dataset: Dataset, user: User | None) -> AnalysisJo
 
     try:
         data = Path(dataset.storage_path).read_bytes()
-        df, _ = read_tabular(data, dataset.original_filename)
-        total_rows = len(df)
-        work = df.head(MAX_ROWS).reset_index(drop=True)
+        # Count the full file cheaply, but only PARSE the first MAX_ROWS for scoring
+        # (re-parsing a 100 MB file in full would be wasteful — we cap anyway).
+        total_rows = dataset.row_count or _count_rows(data)
+        work, _ = read_tabular(data, dataset.original_filename, nrows=MAX_ROWS)
+        work = work.reset_index(drop=True)
 
         from veritrace_ml.features import build_features
 
-        scores = predictor.score_frame(work)
+        # Build features ONCE and reuse for both scoring and stored features.
         X_feat, _ = build_features(work)
+        scores = predictor.score_features(X_feat)
         # Configurable thresholds (Settings) take precedence over the model defaults.
         from app.services.settings_service import get_thresholds
 
         thresholds = get_thresholds(db)
         cols = _display_map(work.columns)
+        n = len(work)
 
+        # Vectorized extraction (avoids the very slow DataFrame.iterrows at scale).
+        def column(key: str) -> list:
+            c = cols[key]
+            if c and c in work.columns:
+                return [_py(v) for v in work[c].tolist()]
+            return [None] * n
+
+        order_ids = column("order_id")
+        suppliers = column("customer_segment")
+        products = column("product_name")
+        locations = column("order_region")
+        raw_values = column("order_value")
+
+        bands = [band_for_score(s, thresholds) for s in scores]
         band_counts = {b.value: 0 for b in (RiskBand.low, RiskBand.medium, RiskBand.high, RiskBand.critical)}
-        txs: list[Transaction] = []
-        for i, row in work.iterrows():
-            score = scores[i]
-            band = band_for_score(score, thresholds)
-            band_counts[band.value] = band_counts.get(band.value, 0) + 1
-            order_id = _val(row, cols["order_id"])
-            txs.append(
-                Transaction(
-                    analysis_id=job.id,
-                    order_id=str(order_id) if order_id is not None else f"ROW-{i+1}",
-                    supplier=_as_str(_val(row, cols["customer_segment"])),
-                    product=_as_str(_val(row, cols["product_name"])),
-                    location=_as_str(_val(row, cols["order_region"])),
-                    order_value=_num(_val(row, cols["order_value"])),
-                    risk_score=score,
-                    risk_band=band,
-                    review_status=ReviewStatus.new,
-                    features=_features_json(X_feat.iloc[i]),
-                )
+        for b in bands:
+            band_counts[b.value] = band_counts.get(b.value, 0) + 1
+
+        # Per-row feature dicts, built from column lists (fast).
+        feat_cols = list(X_feat.columns)
+        feat_lists = {c: [_py(v) for v in X_feat[c].tolist()] for c in feat_cols}
+
+        mappings = []
+        for i in range(n):
+            oid = order_ids[i]
+            mappings.append(
+                {
+                    "analysis_id": job.id,
+                    "order_id": str(oid) if oid is not None else f"ROW-{i + 1}",
+                    "supplier": _as_str(suppliers[i]),
+                    "product": _as_str(products[i]),
+                    "location": _as_str(locations[i]),
+                    "order_value": _num(raw_values[i]),
+                    "risk_score": float(scores[i]),
+                    "risk_band": bands[i],
+                    "review_status": ReviewStatus.new,
+                    "features": {c: feat_lists[c][i] for c in feat_cols},
+                }
             )
-        db.add_all(txs)
+        # Bulk insert is dramatically faster than add_all for large files.
+        db.bulk_insert_mappings(Transaction, mappings)
 
         flagged = band_counts.get("high", 0) + band_counts.get("critical", 0)
         meta = predictor.meta or {}

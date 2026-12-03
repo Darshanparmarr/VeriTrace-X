@@ -41,8 +41,12 @@ class Settings(BaseSettings):
     database_url: str = f"sqlite:///{(REPO_ROOT / 'veritrace.db').as_posix()}"
 
     # ── Uploads ──
-    max_upload_mb: int = 50
+    max_upload_mb: int = 150
     upload_dir: str = (REPO_ROOT / "backend" / "uploads").as_posix()
+
+    # ── Analysis ──
+    # Max rows persisted per analysis (bounds DB + UI size and keeps it responsive).
+    analysis_max_rows: int = 25000
 
     # ── Rate limiting ──
     rate_limit_enabled: bool = True

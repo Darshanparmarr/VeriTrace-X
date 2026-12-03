@@ -18,9 +18,9 @@ export function Logo({ variant = 'full', className, alt = 'VeriTrace-X' }) {
   }
   return (
     <img
-      src="/logo.png"
+      src="/favicon.png"
       alt={alt}
-      className={cn('h-9 w-auto select-none', className)}
+      className={cn('mx-5 h-16 w-auto select-none', className)}
     />
   )
 }

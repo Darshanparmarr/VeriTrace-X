@@ -19,15 +19,19 @@ import { Badge } from '@/components/ui/badge'
 import { Spinner, ErrorState } from '@/components/ui/states'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
 import { api, ApiError } from '@/services/api'
+import { Progress } from '@/components/ui/progress'
 import { cn, formatCompact } from '@/lib/utils'
 
-const STEPS = ['Upload', 'Preview', 'Validate', 'Results']
+const STEPS = ['Upload', 'Validate', 'Analyze', 'Results']
+const MAX_MB = 150
+const ALLOWED_EXT = ['.csv', '.tsv', '.txt', '.xlsx', '.xls']
 
 export default function AnalyzeData() {
   const navigate = useNavigate()
   const [file, setFile] = useState(null)
   const [dragging, setDragging] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [uploadPct, setUploadPct] = useState(0)
   const [result, setResult] = useState(null) // { dataset, validation, preview }
   const [error, setError] = useState('')
   const [analysis, setAnalysis] = useState(null)
@@ -36,6 +40,15 @@ export default function AnalyzeData() {
 
   function pick(f) {
     if (!f) return
+    const ext = '.' + (f.name.split('.').pop() || '').toLowerCase()
+    if (!ALLOWED_EXT.includes(ext)) {
+      setError(`That looks like a ${ext || 'unknown'} file. Please choose a CSV or Excel (.xlsx) file.`)
+      return
+    }
+    if (f.size > MAX_MB * 1024 * 1024) {
+      setError(`That file is ${(f.size / 1024 / 1024).toFixed(0)} MB — the limit is ${MAX_MB} MB. Try splitting it or removing unused columns.`)
+      return
+    }
     setFile(f)
     setResult(null)
     setError('')
@@ -63,8 +76,9 @@ export default function AnalyzeData() {
     if (!file) return
     setBusy(true)
     setError('')
+    setUploadPct(0)
     try {
-      const res = await api.uploadDataset(file)
+      const res = await api.uploadDataset(file, setUploadPct)
       setResult(res)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Upload failed. Please try again.')
@@ -77,6 +91,7 @@ export default function AnalyzeData() {
     setFile(null)
     setResult(null)
     setError('')
+    setUploadPct(0)
     setAnalysis(null)
     setAnalysisError('')
   }
@@ -149,7 +164,7 @@ export default function AnalyzeData() {
                   {file ? 'File ready' : 'Drag & drop your dataset'}
                 </h3>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  CSV or Excel (.xlsx). Max 50 MB. Your original file is never overwritten.
+                  CSV or Excel (.xlsx), up to {MAX_MB} MB. Your original file is never changed.
                 </p>
                 <label className="mt-4">
                   <input
@@ -167,26 +182,42 @@ export default function AnalyzeData() {
                   <div className="mt-4 flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm">
                     <FileSpreadsheet className="size-4 text-amber-deep" />
                     <span className="font-medium">{file.name}</span>
-                    <span className="text-muted-foreground">
-                      ({(file.size / 1024).toFixed(0)} KB)
-                    </span>
+                    <span className="text-muted-foreground">({fmtSize(file.size)})</span>
                   </div>
                 )}
               </div>
 
+              {/* Upload progress (real, from the browser) */}
+              {busy && (
+                <div className="mt-4">
+                  <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
+                    <span>{uploadPct < 100 ? 'Uploading your file…' : 'Checking your data…'}</span>
+                    {uploadPct < 100 && <span>{uploadPct}%</span>}
+                  </div>
+                  <Progress value={uploadPct < 100 ? uploadPct : 100} />
+                  {uploadPct >= 100 && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Reading rows and checking columns — large files take a few seconds.
+                    </p>
+                  )}
+                </div>
+              )}
+
               <div className="mt-5 flex items-center gap-2">
-                <Button onClick={runUpload} disabled={!file || busy} className="gap-2">
+                <Button onClick={runUpload} disabled={!file || busy} size="lg" className="gap-2">
                   {busy ? (
                     <>
-                      <Spinner /> Validating…
+                      <Spinner /> {uploadPct < 100 ? 'Uploading…' : 'Checking…'}
                     </>
                   ) : (
-                    'Upload & validate'
+                    <>
+                      <CheckCircle2 className="size-4" /> Check my file
+                    </>
                   )}
                 </Button>
                 {(file || result) && (
                   <Button variant="ghost" onClick={reset} disabled={busy}>
-                    Reset
+                    Start over
                   </Button>
                 )}
               </div>
@@ -287,11 +318,13 @@ function ValidationResult({ result }) {
           )}
           <div>
             <p className="font-semibold text-foreground">
-              {v.is_valid ? 'Validation passed' : 'Validation found blocking issues'}
+              {v.is_valid
+                ? `Your file looks good — ${v.row_count.toLocaleString()} orders ready to analyze`
+                : 'Almost there — a couple of things need fixing'}
             </p>
             <p className="text-sm text-muted-foreground">
-              {v.row_count.toLocaleString()} rows · {v.column_count} columns ·{' '}
-              {v.duplicate_rows} duplicate row(s)
+              {v.row_count.toLocaleString()} rows · {v.column_count} columns
+              {v.duplicate_rows > 0 && ` · ${v.duplicate_rows.toLocaleString()} duplicate row(s)`}
             </p>
           </div>
           <div className="ml-auto">
@@ -408,6 +441,11 @@ function ValidationResult({ result }) {
   )
 }
 
+function fmtSize(bytes) {
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
+
 const BAND_META = [
   { key: 'low', label: 'Low', color: '#059669' },
   { key: 'medium', label: 'Medium', color: '#F59E0B' },
@@ -419,6 +457,9 @@ function AnalyzeStep({ analyzing, analysis, error, onRun, onView }) {
   if (analysis) {
     const s = analysis.summary || {}
     const bands = s.band_counts || {}
+    const scored = s.rows_scored || 0
+    const flagged = s.flagged || 0
+    const pct = scored ? Math.round((flagged / scored) * 100) : 0
     return (
       <Card className="border-l-4 border-l-success">
         <CardHeader>
@@ -426,9 +467,13 @@ function AnalyzeStep({ analyzing, analysis, error, onRun, onView }) {
             <CheckCircle2 className="size-5 text-success" /> Analysis complete
           </CardTitle>
           <CardDescription>
-            Scored {formatCompact(s.rows_scored)} of {formatCompact(s.total_rows)} rows
-            {s.truncated && ` (capped at ${formatCompact(s.max_rows)})`}
-            {s.is_synthetic && ' · model trained on synthetic data'}
+            We analyzed <strong>{scored.toLocaleString()}</strong> orders and flagged{' '}
+            <strong>{flagged.toLocaleString()}</strong> ({pct}%) for review.
+            {s.truncated &&
+              ` Your file had ${Number(s.total_rows).toLocaleString()} rows — we analyzed the first ${Number(
+                s.max_rows,
+              ).toLocaleString()} for responsiveness.`}
+            {s.is_synthetic && ' (Model trained on synthetic data.)'}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -446,12 +491,12 @@ function AnalyzeStep({ analyzing, analysis, error, onRun, onView }) {
             ))}
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <Button onClick={onView} className="gap-2">
-              View {formatCompact(s.flagged || 0)} flagged transactions <ArrowRight className="size-4" />
+            <Button onClick={onView} size="lg" className="gap-2">
+              View {formatCompact(flagged)} flagged transactions <ArrowRight className="size-4" />
             </Button>
-            {s.model_version && (
-              <Badge variant="outline" className="font-mono text-[11px]">{s.model_version}</Badge>
-            )}
+            <Button variant="outline" onClick={() => onView('all')}>
+              See all results
+            </Button>
           </div>
         </CardContent>
       </Card>
@@ -474,10 +519,10 @@ function AnalyzeStep({ analyzing, analysis, error, onRun, onView }) {
             {error}
           </div>
         )}
-        <Button onClick={onRun} disabled={analyzing} className="gap-2">
+        <Button onClick={onRun} disabled={analyzing} size="lg" className="gap-2">
           {analyzing ? (
             <>
-              <Spinner /> Scoring…
+              <Spinner /> Analyzing your orders…
             </>
           ) : (
             <>
@@ -485,6 +530,11 @@ function AnalyzeStep({ analyzing, analysis, error, onRun, onView }) {
             </>
           )}
         </Button>
+        {analyzing && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            Scoring each order and preparing explanations — this can take a few seconds for large files.
+          </p>
+        )}
       </CardContent>
     </Card>
   )

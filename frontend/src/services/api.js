@@ -73,11 +73,8 @@ export const api = {
   login: (payload) => request('/auth/login', { method: 'POST', body: payload, auth: false }),
   me: () => request('/auth/me'),
 
-  uploadDataset: (file) => {
-    const fd = new FormData()
-    fd.append('file', file)
-    return request('/datasets/upload', { method: 'POST', body: fd })
-  },
+  // Uses XHR so we can report real upload progress for large files.
+  uploadDataset: (file, onProgress) => uploadWithProgress('/datasets/upload', file, onProgress),
   getDataset: (id) => request(`/datasets/${id}`),
   sampleTemplateUrl: `${API_PREFIX}/datasets/sample/template`,
   sampleExampleUrl: `${API_PREFIX}/datasets/sample/example`,
@@ -125,6 +122,37 @@ export const api = {
   // Settings
   getThresholds: () => request('/settings/thresholds'),
   updateThresholds: (payload) => request('/settings/thresholds', { method: 'PUT', body: payload }),
+}
+
+/**
+ * Upload a file via XHR with real progress reporting.
+ * onProgress receives an integer 0..100 while the bytes transfer.
+ */
+export function uploadWithProgress(path, file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `${API_PREFIX}${path}`)
+    const token = getToken()
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100))
+    }
+    xhr.onload = () => {
+      const data = xhr.responseText ? safeJson(xhr.responseText) : null
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(data)
+      } else {
+        const detail = data?.detail
+        reject(new ApiError(typeof detail === 'string' ? detail : 'Upload failed', xhr.status, data))
+      }
+    }
+    xhr.onerror = () => reject(new ApiError('Could not reach the server. Is the backend running?', 0, null))
+
+    const fd = new FormData()
+    fd.append('file', file)
+    xhr.send(fd)
+  })
 }
 
 /** Fetch a protected file with auth and trigger a browser download. */

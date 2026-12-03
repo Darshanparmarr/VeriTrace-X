@@ -26,49 +26,92 @@ class DataParseError(Exception):
     """Raised when a file cannot be parsed into a table."""
 
 
-def read_tabular(data: bytes, filename: str) -> tuple[pd.DataFrame, list[str]]:
+def read_tabular(
+    data: bytes, filename: str, nrows: int | None = None
+) -> tuple[pd.DataFrame, list[str]]:
     """Read bytes into a DataFrame. Returns (df, warnings).
 
     Malformed CSV lines are skipped but COUNTED and reported as a warning.
+    `nrows` reads only the first N rows (fast path for scoring a bounded sample).
     """
     name = (filename or "").lower()
     warnings: list[str] = []
 
     if name.endswith(_XLSX_EXT):
         try:
-            df = pd.read_excel(io.BytesIO(data))
+            df = pd.read_excel(io.BytesIO(data), nrows=nrows)
         except Exception as exc:  # openpyxl / xlrd errors
             raise DataParseError(f"Could not read the spreadsheet: {exc}") from exc
         return _finalize(df), warnings
 
     if name.endswith(_CSV_EXT) or not name:
         sep = "\t" if name.endswith(".tsv") else ","
-        try:
-            text = data.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            text = data.decode("latin-1")
-            warnings.append("File was not UTF-8; decoded as latin-1. Check special characters.")
 
-        # Count non-empty data lines to detect silently-skipped malformed rows.
-        raw_lines = [ln for ln in text.splitlines() if ln.strip()]
-        expected_rows = max(len(raw_lines) - 1, 0)
+        # Fast bounded read (e.g. for analysis): parse only the first `nrows` rows.
+        if nrows is not None:
+            for encoding, note in (("utf-8-sig", None), ("latin-1", _LATIN1_NOTE)):
+                try:
+                    df = pd.read_csv(
+                        io.BytesIO(data), sep=sep, encoding=encoding, nrows=nrows,
+                        on_bad_lines="skip", engine="c", low_memory=False,
+                    )
+                except UnicodeDecodeError:
+                    continue
+                except Exception as exc:
+                    raise DataParseError(f"Could not parse the CSV: {exc}") from exc
+                if note:
+                    warnings.append(note)
+                return _finalize(df), warnings
+            raise DataParseError("Could not read the file's text encoding.")
+        # Fast path: let pandas' C engine decode straight from bytes (no full-string
+        # copy) and FAIL on ragged rows. Clean files parse in one fast pass with no
+        # false "malformed row" warnings. We only do extra work when rows are ragged.
+        for encoding, note in (("utf-8-sig", None), ("latin-1", _LATIN1_NOTE)):
+            try:
+                df = pd.read_csv(
+                    io.BytesIO(data), sep=sep, encoding=encoding,
+                    on_bad_lines="error", engine="c", low_memory=False,
+                )
+            except UnicodeDecodeError:
+                continue  # try the next encoding
+            except pd.errors.ParserError:
+                # Genuinely ragged rows: re-read skipping them, then report how many.
+                df = pd.read_csv(
+                    io.BytesIO(data), sep=sep, encoding=encoding,
+                    on_bad_lines="skip", engine="c", low_memory=False,
+                )
+                if note:
+                    warnings.append(note)
+                skipped = _count_rows(data) - len(df)
+                if skipped > 0:
+                    warnings.append(
+                        f"{skipped:,} malformed row(s) could not be parsed and were excluded. "
+                        "They were not analyzed — fix them and re-upload if needed."
+                    )
+                return _finalize(df), warnings
+            except Exception as exc:
+                raise DataParseError(f"Could not parse the CSV: {exc}") from exc
+            else:
+                if note:
+                    warnings.append(note)
+                return _finalize(df), warnings
 
-        try:
-            df = pd.read_csv(io.StringIO(text), sep=sep, on_bad_lines="skip", engine="python")
-        except Exception as exc:
-            raise DataParseError(f"Could not parse the CSV: {exc}") from exc
-
-        skipped = expected_rows - len(df)
-        if skipped > 0:
-            warnings.append(
-                f"{skipped} malformed row(s) could not be parsed and were excluded. "
-                "Fix these rows and re-upload — they were not analyzed."
-            )
-        return _finalize(df), warnings
+        raise DataParseError(
+            "Could not read the file's text encoding. Please save it as UTF-8 CSV and retry."
+        )
 
     raise DataParseError(
         f"Unsupported file type '{filename}'. Please upload a .csv or .xlsx file."
     )
+
+
+_LATIN1_NOTE = "File was not UTF-8; decoded as Latin-1. Check special characters."
+
+
+def _count_rows(data: bytes) -> int:
+    """Fast data-row count from raw bytes (newlines minus the header line)."""
+    lines = data.count(b"\n") + (0 if data.endswith(b"\n") else 1)
+    return max(lines - 1, 0)
 
 
 def _finalize(df: pd.DataFrame) -> pd.DataFrame:
