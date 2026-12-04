@@ -86,11 +86,19 @@ def main() -> dict:
 
     # Global SHAP importance from a small background sample (kept small so SHAP is
     # fast at train time and when the backend rebuilds the explainer at startup).
+    # Never let an explainer hiccup fail the whole training — the model artifact is
+    # the critical output; global importance is best-effort.
     bg = X_trval.sample(min(100, len(X_trval)), random_state=RANDOM_STATE)
-    explainer = ShapExplainer(best_pipe, bg)
-    global_importance = explainer.global_importance(
-        X_te.sample(min(150, len(X_te)), random_state=RANDOM_STATE)
-    )
+    shap_method = "unavailable"
+    global_importance: list = []
+    try:
+        explainer = ShapExplainer(best_pipe, bg)
+        global_importance = explainer.global_importance(
+            X_te.sample(min(150, len(X_te)), random_state=RANDOM_STATE)
+        )
+        shap_method = explainer.method
+    except Exception as exc:  # pragma: no cover - defensive
+        print(f"[shap] global importance unavailable ({exc}); continuing without it.")
 
     algorithm = {
         "logistic_regression": "Logistic Regression",
@@ -115,7 +123,7 @@ def main() -> dict:
         "threshold_default": DEFAULT_THRESHOLD,
         "risk_band_thresholds": {"low": 0.25, "medium": 0.5, "high": 0.75},
         "metrics": {"selected": comparison[best_name], "all_models": comparison},
-        "shap_method": explainer.method,
+        "shap_method": shap_method,
         "global_importance": global_importance,
         "feature_contract": feature_contract(),
         "limitations": [

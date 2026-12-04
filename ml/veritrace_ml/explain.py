@@ -70,14 +70,20 @@ def _build_explainer(pipeline, background: np.ndarray):
 
 
 def _positive_shap(explainer, Xt: np.ndarray) -> tuple[np.ndarray, float]:
-    """Return (shap_values[n, n_features], base_value) for the positive class."""
-    out = explainer(Xt) if not hasattr(explainer, "shap_values") else None
-    if out is not None:
+    """Return (shap_values[n, n_features], base_value) for the positive class.
+
+    Uses the modern callable API (returns an Explanation), which works uniformly
+    for TreeExplainer, LinearExplainer and PermutationExplainer. Only the legacy
+    `.shap_values()` path exposes `.expected_value`, which some explainers lack —
+    so we avoid relying on it.
+    """
+    try:
+        out = explainer(Xt)
         vals = np.asarray(out.values)
         base = out.base_values
-    else:
+    except Exception:
         vals = np.asarray(explainer.shap_values(Xt))
-        base = explainer.expected_value
+        base = getattr(explainer, "expected_value", 0.0)
 
     # Normalise shapes to (n, features) for the positive class.
     if vals.ndim == 3:
