@@ -70,6 +70,24 @@ def test_sample_downloads(client):
         assert "Order Id" in r.text
 
 
+def test_data_fit_flags_non_order_data(client, auth_headers):
+    # Unrelated data with just an id + value -> valid to run, but poor data-fit.
+    unrelated = b"patient_id,blood_pressure\nP1,120\nP2,130\n"
+    # Map to satisfy required fields so we can still measure fit.
+    up = _upload(client, auth_headers, unrelated)
+    v = up.json()["validation"]
+    assert v["data_fit"]["level"] in ("poor", "partial")
+    assert v["data_fit"]["recognized"] < 4
+
+
+def test_data_fit_good_for_real_order_data(client, auth_headers):
+    from app.services import sample_data
+
+    up = _upload(client, auth_headers, sample_data.sample_csv(20).encode())
+    v = up.json()["validation"]
+    assert v["data_fit"]["level"] == "good"
+
+
 def test_dataset_schema_endpoint(client, auth_headers):
     r = client.get("/api/v1/datasets/schema", headers=auth_headers)
     assert r.status_code == 200

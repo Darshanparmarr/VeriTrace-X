@@ -15,10 +15,19 @@ class ColumnIssue(BaseModel):
     detail: str | None = None
 
 
+class DataFit(BaseModel):
+    """How much an uploaded file resembles supply-chain order data."""
+    recognized: int                 # model-feature fields found
+    expected: int                   # total model-feature fields
+    score: float                    # recognized / expected (0..1)
+    level: str                      # good | partial | poor
+
+
 class ValidationReport(BaseModel):
     row_count: int
     column_count: int
     columns: list[str]
+    data_fit: DataFit | None = None
     required_present: list[str]
     required_missing: list[str]
     # Suggested source->canonical mapping for near-miss column names.

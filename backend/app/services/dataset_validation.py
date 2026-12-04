@@ -10,9 +10,10 @@ import io
 import numpy as np
 import pandas as pd
 
-from app.schemas.dataset import ColumnIssue, ValidationReport
+from app.schemas.dataset import ColumnIssue, DataFit, ValidationReport
 from app.services.schema import (
     CANONICAL_BY_KEY,
+    FEATURE_KEYS,
     REQUIRED_KEYS,
     resolve_columns,
 )
@@ -189,10 +190,25 @@ def build_report(df: pd.DataFrame, extra_warnings: list[str] | None = None) -> V
             )
         )
 
+    # Data-fit: how much of this file looks like supply-chain ORDER data. Honest
+    # guard against scoring unrelated data (medical/finance/etc.) as "fraud risk".
+    recognized = len([k for k in FEATURE_KEYS if k in mapped_keys])
+    expected = len(FEATURE_KEYS)
+    fit_score = recognized / expected if expected else 0.0
+    level = "good" if recognized >= 4 else "partial" if recognized >= 2 else "poor"
+    data_fit = DataFit(recognized=recognized, expected=expected, score=round(fit_score, 3), level=level)
+    if level != "good":
+        warnings.append(
+            "This file only matches a few of the expected order fields "
+            f"({recognized} of {expected}). Risk scores may not be meaningful unless this is "
+            "supply-chain / transaction data — map more columns if they exist."
+        )
+
     return ValidationReport(
         row_count=int(len(df)),
         column_count=int(len(source_cols)),
         columns=source_cols,
+        data_fit=data_fit,
         required_present=required_present,
         required_missing=required_missing,
         suggested_mapping=mapping.suggested,

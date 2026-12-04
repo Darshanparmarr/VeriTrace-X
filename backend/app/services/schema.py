@@ -88,6 +88,14 @@ CANONICAL_COLUMNS: list[CanonicalColumn] = [
 CANONICAL_BY_KEY: dict[str, CanonicalColumn] = {c.key: c for c in CANONICAL_COLUMNS}
 REQUIRED_KEYS: list[str] = [c.key for c in CANONICAL_COLUMNS if c.required]
 
+# Canonical fields the fraud model actually uses as features (identifier/label/date
+# excluded). Used to judge whether an uploaded file looks like order data at all.
+FEATURE_KEYS: list[str] = [
+    c.key
+    for c in CANONICAL_COLUMNS
+    if c.key not in ("order_id", "order_status", "order_date")
+]
+
 
 def canonical_fields() -> list[dict]:
     """Serializable list of canonical fields for the column-mapping UI."""

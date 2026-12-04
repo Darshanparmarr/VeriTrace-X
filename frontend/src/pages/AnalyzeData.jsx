@@ -346,6 +346,9 @@ function ValidationResult({ result }) {
         </CardContent>
       </Card>
 
+      {/* Data-fit honesty guard */}
+      {v.data_fit && v.data_fit.level !== 'good' && <DataFitBanner fit={v.data_fit} />}
+
       {/* Blocking issues */}
       {v.required_missing.length > 0 && (
         <Card>
@@ -431,6 +434,32 @@ function ValidationResult({ result }) {
 function fmtSize(bytes) {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
+
+function DataFitBanner({ fit }) {
+  const poor = fit.level === 'poor'
+  return (
+    <div
+      className={cn(
+        'flex items-start gap-3 rounded-card border px-4 py-3 text-sm',
+        poor ? 'border-critical/30 bg-critical/5 text-critical' : 'border-amber-soft/60 bg-amber-surface/50 text-amber-brown',
+      )}
+    >
+      <AlertTriangle className="mt-0.5 size-5 shrink-0" />
+      <div>
+        <p className="font-semibold">
+          {poor
+            ? "This doesn't look like supply-chain order data"
+            : 'This file is only a partial match for order data'}
+        </p>
+        <p className="mt-0.5 opacity-90">
+          We recognized {fit.recognized} of {fit.expected} expected order fields. VeriTrace-X is a
+          supply-chain fraud model — if this isn&apos;t order/transaction data, the risk scores
+          won&apos;t be meaningful. Map more columns below if your file has them.
+        </p>
+      </div>
+    </div>
+  )
 }
 
 const BAND_META = [
