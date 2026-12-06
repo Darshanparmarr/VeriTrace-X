@@ -3,10 +3,12 @@ import { Menu, Search, Bell, LogOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { StatusPill } from '@/components/ui/states'
 import { useAuth } from '@/features/auth/AuthContext'
+import { useDemoStatus } from '@/context/DemoStatus'
 
 /** Application top bar: menu toggle, search, service status, user. */
 export function Topbar({ onMenu }) {
   const { user, logout } = useAuth()
+  const { isDemo } = useDemoStatus()
   const navigate = useNavigate()
 
   const initials = (user?.full_name || 'User')
@@ -43,7 +45,7 @@ export function Topbar({ onMenu }) {
       </div>
 
       <div className="ml-auto flex items-center gap-2">
-        <StatusPill tone="demo" className="hidden sm:inline-flex" />
+        {isDemo && <StatusPill tone="demo" className="hidden sm:inline-flex" />}
         <Button variant="ghost" size="icon" aria-label="Notifications" className="relative">
           <Bell className="size-5" />
           <span className="absolute right-2 top-2 size-1.5 rounded-full bg-amber" />

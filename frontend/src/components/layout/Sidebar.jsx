@@ -3,6 +3,7 @@ import { X } from 'lucide-react'
 import { Logo } from '@/components/Logo'
 import { NAV_GROUPS } from '@/config/nav'
 import { useAuth } from '@/features/auth/AuthContext'
+import { useDemoStatus } from '@/context/DemoStatus'
 import { cn } from '@/lib/utils'
 
 function NavItem({ to, label, icon: Icon, onNavigate }) {
@@ -38,6 +39,7 @@ function NavItem({ to, label, icon: Icon, onNavigate }) {
  */
 export function Sidebar({ open, onClose }) {
   const { user } = useAuth()
+  const { isDemo } = useDemoStatus()
   const isAdmin = user?.role === 'admin'
   // Hide admin-only links (e.g. Users) from non-admins; drop any group left empty.
   const groups = NAV_GROUPS.map((group) => ({
@@ -92,14 +94,16 @@ export function Sidebar({ open, onClose }) {
           ))}
         </nav>
 
-        <div className="border-t border-border p-3">
-          <div className="rounded-xl bg-amber-surface/60 px-3 py-2.5 text-xs text-amber-brown">
-            <p className="font-semibold">Demo mode</p>
-            <p className="mt-0.5 text-amber-brown/80">
-              Figures shown are seeded demo data until you run an analysis.
-            </p>
+        {isDemo && (
+          <div className="border-t border-border p-3">
+            <div className="rounded-xl bg-amber-surface/60 px-3 py-2.5 text-xs text-amber-brown">
+              <p className="font-semibold">Demo mode</p>
+              <p className="mt-0.5 text-amber-brown/80">
+                Figures shown are seeded demo data until you run an analysis.
+              </p>
+            </div>
           </div>
-        </div>
+        )}
       </aside>
     </>
   )
