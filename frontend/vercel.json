@@ -7,7 +7,7 @@
     {
       "comment": "Proxy API calls to the deployed backend. Replace the host with your backend URL.",
       "source": "/api/:path*",
-      "destination": "https://REPLACE-WITH-YOUR-BACKEND-HOST/api/:path*"
+      "destination": "https://veritrace-backend-38zx.onrender.com/api/:path*"
     },
     {
       "comment": "SPA fallback for client-side routing.",
