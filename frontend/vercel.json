@@ -5,12 +5,10 @@
   "framework": "vite",
   "rewrites": [
     {
-      "comment": "Proxy API calls to the deployed backend. Replace the host with your backend URL.",
       "source": "/api/:path*",
       "destination": "https://veritrace-backend-38zx.onrender.com/api/:path*"
     },
     {
-      "comment": "SPA fallback for client-side routing.",
       "source": "/((?!assets/).*)",
       "destination": "/index.html"
     }
