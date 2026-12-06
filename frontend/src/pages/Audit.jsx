@@ -54,11 +54,10 @@ export default function Audit() {
       <div className="mb-6 flex items-start gap-3 rounded-card border border-amber-soft/50 bg-amber-surface/50 px-4 py-3 text-sm text-amber-brown">
         <Link2Off className="mt-0.5 size-4 shrink-0" />
         <p>
-          In development mode, each audit event is chained with a SHA-256 hash of the previous event
-          — <strong>genuinely tamper-evident</strong> (altering any record breaks the chain), but this
-          is a <strong>local hash-chain, not a public blockchain</strong>. On-chain anchoring to
-          Hyperledger Fabric is the documented production path; until configured, on-chain
-          verification honestly reports “unavailable”. We never fake a successful on-chain verification.
+          Each audit event is hash-linked to the one before it (SHA-256), so altering any record
+          breaks the chain — <strong>genuinely tamper-evident</strong>. But it's a{' '}
+          <strong>local hash-chain, not a public blockchain</strong>: until Hyperledger Fabric is
+          configured, on-chain verification honestly reports “unavailable” — we never fake it.
         </p>
       </div>
 
