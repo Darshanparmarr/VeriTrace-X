@@ -33,8 +33,10 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 60
     jwt_algorithm: str = "HS256"
 
-    # ── CORS ── (comma-separated string in env -> list)
-    cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
+    # ── CORS ── comma-separated origins in env (e.g. "https://a.vercel.app,https://b").
+    # Kept as a plain str so pydantic-settings does NOT try to JSON-decode it from the
+    # env var (a list field would crash on a non-JSON value). Use cors_origin_list.
+    cors_origins: str = "http://localhost:5173"
 
     # ── Database ──
     # Default to a zero-setup SQLite file at the repo root for local dev.
@@ -58,12 +60,10 @@ class Settings(BaseSettings):
     # ── Blockchain ──
     blockchain_mode: str = "development"  # development | fabric
 
-    @field_validator("cors_origins", mode="before")
-    @classmethod
-    def _split_cors(cls, v):
-        if isinstance(v, str):
-            return [o.strip() for o in v.split(",") if o.strip()]
-        return v
+    @property
+    def cors_origin_list(self) -> list[str]:
+        """CORS origins as a list, split from the comma-separated string."""
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
     @field_validator("database_url", mode="before")
     @classmethod
