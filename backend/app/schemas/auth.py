@@ -12,13 +12,22 @@ class UserCreate(BaseModel):
     email: EmailStr
     full_name: str = Field(min_length=1, max_length=120)
     password: str = Field(min_length=8, max_length=128)
-    # Self-registration defaults to analyst; admins can elevate later.
-    role: Role = Role.analyst
+    # NOTE: role is intentionally NOT accepted here. Public self-registration
+    # always creates an analyst; only an admin can elevate a role afterwards
+    # (see /users endpoints). This stops anyone self-assigning admin via the API.
 
 
 class UserLogin(BaseModel):
     email: EmailStr
     password: str
+
+
+class UserRoleUpdate(BaseModel):
+    role: Role
+
+
+class UserActiveUpdate(BaseModel):
+    is_active: bool
 
 
 class UserOut(BaseModel):

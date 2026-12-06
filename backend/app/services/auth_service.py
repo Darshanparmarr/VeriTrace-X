@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password, verify_password
-from app.models.user import User
+from app.models.user import Role, User
 from app.schemas.auth import UserCreate
 
 
@@ -24,7 +24,7 @@ def register_user(db: Session, data: UserCreate) -> User:
         email=data.email.lower(),
         full_name=data.full_name.strip(),
         hashed_password=hash_password(data.password),
-        role=data.role,
+        role=Role.analyst,  # public signups are always analyst; admins elevate later
     )
     db.add(user)
     db.commit()

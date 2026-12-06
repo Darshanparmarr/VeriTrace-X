@@ -8,6 +8,7 @@ import {
   ShieldCheck,
   FileBarChart,
   Settings,
+  UserCog,
 } from 'lucide-react'
 
 /** Primary application navigation (sidebar). */
@@ -36,6 +37,7 @@ export const NAV_GROUPS = [
     label: 'Manage',
     items: [
       { to: '/reports', label: 'Reports', icon: FileBarChart },
+      { to: '/users', label: 'Users', icon: UserCog, adminOnly: true },
       { to: '/settings', label: 'Settings', icon: Settings },
     ],
   },

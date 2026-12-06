@@ -20,6 +20,7 @@ const Traceability = lazy(() => import('@/pages/Traceability'))
 const Audit = lazy(() => import('@/pages/Audit'))
 const Reports = lazy(() => import('@/pages/Reports'))
 const Settings = lazy(() => import('@/pages/Settings'))
+const Users = lazy(() => import('@/pages/Users'))
 const NotFound = lazy(() => import('@/pages/NotFound'))
 
 function PageFallback() {
@@ -60,6 +61,7 @@ export default function App() {
             <Route path="/audit" element={<Audit />} />
             <Route path="/reports" element={<Reports />} />
             <Route path="/settings" element={<Settings />} />
+            <Route path="/users" element={<Users />} />
             </Route>
 
             <Route path="*" element={<NotFound />} />

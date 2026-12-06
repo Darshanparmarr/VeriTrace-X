@@ -12,6 +12,7 @@ from app.api.routes import (
     reports,
     settings,
     transactions,
+    users,
 )
 
 api_router = APIRouter()
@@ -25,3 +26,4 @@ api_router.include_router(model.router)
 api_router.include_router(audit.router)
 api_router.include_router(reports.router)
 api_router.include_router(settings.router)
+api_router.include_router(users.router)

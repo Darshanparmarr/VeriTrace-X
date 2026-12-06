@@ -132,6 +132,12 @@ export const api = {
   // Settings
   getThresholds: () => request('/settings/thresholds'),
   updateThresholds: (payload) => request('/settings/thresholds', { method: 'PUT', body: payload }),
+
+  // Users (admin only)
+  listUsers: () => request('/users'),
+  updateUserRole: (id, role) => request(`/users/${id}/role`, { method: 'PATCH', body: { role } }),
+  updateUserActive: (id, isActive) =>
+    request(`/users/${id}/active`, { method: 'PATCH', body: { is_active: isActive } }),
 }
 
 /**

@@ -2,6 +2,7 @@ import { NavLink } from 'react-router-dom'
 import { X } from 'lucide-react'
 import { Logo } from '@/components/Logo'
 import { NAV_GROUPS } from '@/config/nav'
+import { useAuth } from '@/features/auth/AuthContext'
 import { cn } from '@/lib/utils'
 
 function NavItem({ to, label, icon: Icon, onNavigate }) {
@@ -36,6 +37,14 @@ function NavItem({ to, label, icon: Icon, onNavigate }) {
  * controlled by `open` / `onClose`.
  */
 export function Sidebar({ open, onClose }) {
+  const { user } = useAuth()
+  const isAdmin = user?.role === 'admin'
+  // Hide admin-only links (e.g. Users) from non-admins; drop any group left empty.
+  const groups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => !item.adminOnly || isAdmin),
+  })).filter((group) => group.items.length > 0)
+
   return (
     <>
       {/* Mobile backdrop */}
@@ -69,7 +78,7 @@ export function Sidebar({ open, onClose }) {
         </div>
 
         <nav className="scroll-amber flex-1 space-y-6 overflow-y-auto px-3 py-4">
-          {NAV_GROUPS.map((group) => (
+          {groups.map((group) => (
             <div key={group.label}>
               <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">
                 {group.label}
